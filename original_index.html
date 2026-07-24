@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AdScope — Facebook Ads Intelligence</title>
+
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script>window.react = window.React;</script>
+
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone@7.24.4/babel.min.js"></script>
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide-react@0.383.0/dist/umd/lucide-react.min.js"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Noto+Naskh+Arabic:wght@400;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind Config & CDN -->
+  <script>
+    window.tailwindConfig = {
+      theme: {
+        extend: {
+          colors: {
+            bg:      '#0F0F13',
+            surface: '#1A1A22',
+            raised:  '#22222E',
+            border:  '#2E2E3E',
+            accent:  '#6C63FF',
+            teal:    '#00D4AA',
+            amber:   '#F59E0B',
+            muted:   '#6B7280',
+            danger:  '#EF4444',
+            text:    '#F0F0F5',
+            subtle:  '#9090A8',
+          },
+          fontFamily: {
+            sans:    ['Inter', 'sans-serif'],
+            mono:    ['JetBrains Mono', 'monospace'],
+            arabic:  ['Noto Naskh Arabic', 'sans-serif'],
+          },
+        }
+      }
+    };
+  </script>
+  <script src="https://cdn.tailwindcss.com/3.4.3"></script>
+
+  <!-- Global Styles -->
+  <style>
+    :root {
+      --bg:      #0F0F13;
+      --surface: #1A1A22;
+      --raised:  #22222E;
+      --border:  #2E2E3E;
+      --accent:  #6C63FF;
+      --teal:    #00D4AA;
+      --amber:   #F59E0B;
+      --muted:   #6B7280;
+      --danger:  #EF4444;
+      --text:    #F0F0F5;
+      --subtle:  #9090A8;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar       { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: var(--surface); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+    *, *::before, *::after {
+      transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration:  0.01ms !important;
+      }
+    }
+
+    @keyframes skeleton-pulse {
+      0%, 100% { opacity: 0.4; }
+      50%      { opacity: 0.8; }
+    }
+
+    .skeleton {
+      animation: skeleton-pulse 1.5s ease-in-out infinite;
+      background: var(--raised);
+      border-radius: 4px;
+    }
+
+    @keyframes fade-slide-in {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-slide {
+      animation: fade-slide-in 0.3s ease-out both;
+    }
+
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .hide-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useReducer, useEffect, useCallback, useMemo, useRef } = React;
+    const Lucide = window.LucideReact;
+
+    // --- GLOBALS & CONSTANTS ---
+    const COPY = {
+      APP_NAME:    'AdScope',
+      APP_TAGLINE: 'Facebook Ads Intelligence for MENA E-commerce',
+
+      CFG_TITLE:          'API Configuration',
+      CFG_GEMINI_LABEL:   'Gemini API Key',
+      CFG_GEMINI_HINT:    'Get your key at aistudio.google.com',
+      CFG_FB_LABEL:       'Facebook Access Token',
+      CFG_FB_HINT:        'Generate via Meta for Developers → Graph API Explorer',
+      CFG_VALIDATE_BTN:   'Validate Keys',
+      CFG_GATE_TOOLTIP:   'Validate your API keys first',
+      CFG_VALID:          'Valid',
+      CFG_INVALID:        'Invalid',
+      CFG_VALIDATING:     'Validating…',
+      CFG_DEMO_BTN:       'Use Demo Mode',
+      CFG_DEMO_EXIT_BTN:  'Exit Demo Mode',
+      CFG_DEMO_BADGE:     '⚠️ Demo Mode — using AI-generated sample ads',
+
+      UPLOAD_TITLE:          'Upload Product Image',
+      UPLOAD_HINT:           'Drag & drop or click — JPG, PNG, WEBP · Max 10 MB',
+      UPLOAD_ANALYZE_BTN:    'Analyze Image',
+      UPLOAD_ERR_TYPE:       'Only JPG, PNG, and WEBP images are accepted.',
+      UPLOAD_ERR_SIZE:       'Image too large. Max size is 10 MB.',
+      UPLOAD_NO_PRODUCT:     'No clear product detected. Try a closer, well-lit photo.',
+      KEYWORD_SELECT_ALL:    'Select All',
+      KEYWORD_DESELECT_ALL:  'Deselect All',
+      KEYWORD_RUN_BTN:       'Run Search →',
+      KEYWORD_BADGE:         (sel, total) => `${sel} / ${total} selected`,
+
+      SEARCH_PROGRESS:   (kw, i, total) => `Searching keyword ${i} / ${total}: "${kw}"`,
+      SEARCH_RATE_LIMIT: (s) => `Facebook rate limit. Resuming in ${s}s…`,
+      SEARCH_COMPLETE:   (n, k) => `Search complete — ${n} ads found across ${k} keywords`,
+      SEARCH_ZERO:       'No ads found. Try broader keywords or different countries.',
+
+      SCORING_PROGRESS:    (i, total) => `Scoring ad ${i} / ${total}…`,
+      SCORING_UNAVAILABLE: 'Scoring unavailable.',
+      SCORING_LOW_MATCH:   'No close matches found. This may be an untapped market opportunity.',
+
+      SUMMARY_FOUND:      (n) => `Found ${n} ads`,
+      SUMMARY_EXACT:      (n) => `${n} Exact match${n !== 1 ? 'es' : ''}`,
+      FILTERS_TOGGLE:     'Filters ▾',
+      FILTERS_RESET:      'Reset filters',
+      VIEW_CARD:          'Cards',
+      VIEW_TABLE:         'Table',
+      VIEW_GALLERY:       'Gallery',
+      VIEW_KANBAN:        'Kanban',
+      AD_VIEW_BTN:        'View Ad ↗',
+      PREVIEW_UNAVAILABLE:'Preview unavailable',
+      EXACT_MATCH_BADGE:  '🎯 Exact match',
+      EMPTY_RESULTS:      'No ads match your filters.',
+      EMPTY_ACTION:       'Try relaxing the tier or date filters.',
+
+      ERR_GEMINI_INVALID: 'Gemini API key rejected. Check and re-enter.',
+      ERR_GEMINI_QUOTA:   'Gemini quota exceeded. Wait or switch to a different key.',
+      ERR_GEMINI_TIMEOUT: "Gemini didn't respond in 15s. Check your connection and retry.",
+      ERR_GEMINI_JSON:    'Could not parse AI response. Please retry.',
+      ERR_FB_INVALID:     'Facebook token invalid or expired. Generate a new one.',
+      ERR_FB_PERMS:       'Facebook token lacks Ads Library permissions. Re-generate with the correct scopes.',
+      ERR_OFFLINE:        'No internet connection. Check your network.',
+      ERR_RETRY:          'Retry',
+
+      FOOTER_SHORTCUTS: 'Press 1–4 to switch views · R to re-search · ESC to clear filters',
+    };
+
+    const CONFIG = {
+      GEMINI_MODEL:         'gemini-2.0-flash',
+      GEMINI_ENDPOINT:      'https://generativelanguage.googleapis.com/v1beta/models/',
+      FB_GRAPH_ENDPOINT:    'https://graph.facebook.com/v19.0/ads_archive',
+      FB_ME_ENDPOINT:       'https://graph.facebook.com/v19.0/me',
+      FB_TARGET_COUNTRIES:  ['TN', 'DZ', 'MA', 'FR', 'BE'],
+      MAX_KEYWORD_ITERS:    5,
+      SCORE_BATCH_SIZE:     5,
+      BATCH_DELAY_MS:       500,
+      RATE_LIMIT_PAUSE_MS:  3000,
+      RETRY_LIMIT:          1,
+      FETCH_TIMEOUT_MS:     15000,
+      RESULTS_PER_PAGE:     24,
+      MAX_FILE_BYTES:       10 * 1024 * 1024,
+      ALLOWED_MIME:         ['image/jpeg', 'image/png', 'image/webp'],
+      TOAST_DURATION_MS:    4000,
+      TOAST_ERROR_MS:       6000,
+    };
+
+    const SCORE_FALLBACK = {
+      confidence_score: 0,
+      tier:             'LOW',
+      explanation:      COPY.SCORING_UNAVAILABLE,
+      visual_score:     0,
+      copy_score:       0,
+      landing_score:    0,
+      offer_score:      0,
+      is_exact_match:   false,
+    };
+
+    // --- STATE ARCHITECTURE ---
+    const INITIAL_STATE = {
+      config: {
+        geminiKey:    '',
+        fbToken:      '',
+        demoMode:     false,
+        geminiValid:  null,
+        fbValid:      null,
+        geminiError:  null,
+        fbError:      null,
+        validating:   false,
+      },
+      analysis: {
+        imageFile:        null,
+        imageBase64:      '',
+        analyzing:        false,
+        error:            null,
+        result:           null,
+        activeLanguage:   'en',
+        selectedKeywords: { en: [], fr: [], ar: [], es: [] },
+      },
+      search: {
+        running:        false,
+        currentKeyword: '',
+        currentIter:    0,
+        totalIters:     0,
+        rawAds:         [],
+        error:          null,
+      },
+      scoring: {
+        running:    false,
+        current:    0,
+        total:      0,
+        scoredAds:  [],
+        error:      null,
+      },
+      display: {
+        view: 'card',
+        filters: {
+          tier:        'ALL',
+          adType:      'ALL',
+          activeSince: 'ANY',
+          language:    'ALL',
+          sortBy:      'score_desc',
+        },
+        page: 1,
+      },
+      toasts: [],
+    };
+
+    // Action Types
+    const SET_CONFIG_FIELD      = 'SET_CONFIG_FIELD';
+    const SET_VALIDATION_STATE  = 'SET_VALIDATION_STATE';
+    const SET_IMAGE             = 'SET_IMAGE';
+    const SET_ANALYZING         = 'SET_ANALYZING';
+    const SET_ANALYSIS_RESULT   = 'SET_ANALYSIS_RESULT';
+    const SET_ANALYSIS_ERROR    = 'SET_ANALYSIS_ERROR';
+    const SET_ACTIVE_LANGUAGE   = 'SET_ACTIVE_LANGUAGE';
+    const SET_SELECTED_KEYWORDS = 'SET_SELECTED_KEYWORDS';
+    const RESET_FROM_ANALYSIS   = 'RESET_FROM_ANALYSIS';
+    const SET_SEARCH_RUNNING    = 'SET_SEARCH_RUNNING';
+    const SET_SEARCH_PROGRESS   = 'SET_SEARCH_PROGRESS';
+    const APPEND_RAW_ADS        = 'APPEND_RAW_ADS';
+    const SET_SEARCH_ERROR      = 'SET_SEARCH_ERROR';
+    const SET_SCORING_RUNNING   = 'SET_SCORING_RUNNING';
+    const SET_SCORING_PROGRESS  = 'SET_SCORING_PROGRESS';
+    const APPEND_SCORED_ADS     = 'APPEND_SCORED_ADS';
+    const SET_SCORING_ERROR     = 'SET_SCORING_ERROR';
+    const SET_VIEW              = 'SET_VIEW';
+    const SET_FILTER            = 'SET_FILTER';
+    const SET_PAGE              = 'SET_PAGE';
+    const ADD_TOAST             = 'ADD_TOAST';
+    const REMOVE_TOAST          = 'REMOVE_TOAST';
+
+    function reducer(state, action) {
+      switch (action.type) {
+        case SET_CONFIG_FIELD:
+          return { ...state, config: { ...state.config, ...action.payload } };
+        case SET_VALIDATION_STATE:
+          return { ...state, config: { ...state.config, ...action.payload, validating: false } };
+        case RESET_FROM_ANALYSIS:
+          return {
+            ...state,
+            analysis: { ...INITIAL_STATE.analysis, imageFile: action.payload.file, imageBase64: action.payload.base64 },
+            search: INITIAL_STATE.search,
+            scoring: INITIAL_STATE.scoring,
+            display: { ...state.display, page: 1 }
+          };
+        case SET_ANALYZING:
+          return { ...state, analysis: { ...state.analysis, analyzing: action.payload, error: null } };
+        case SET_ANALYSIS_RESULT:
+          return {
+            ...state,
+            analysis: {
+              ...state.analysis,
+              result: action.payload,
+              selectedKeywords: {
+                en: action.payload.keywords?.en || [],
+                fr: action.payload.keywords?.fr || [],
+                ar: action.payload.keywords?.ar || [],
+                es: action.payload.keywords?.es || []
+              },
+              analyzing: false,
+              error: null
+            }
+          };
+        case SET_ANALYSIS_ERROR:
+          return { ...state, analysis: { ...state.analysis, analyzing: false, error: action.payload } };
+        case SET_ACTIVE_LANGUAGE:
+          return { ...state, analysis: { ...state.analysis, activeLanguage: action.payload } };
+        case SET_SELECTED_KEYWORDS:
+          return {
+            ...state,
+            analysis: {
+              ...state.analysis,
+              selectedKeywords: { ...state.analysis.selectedKeywords, [action.payload.lang]: action.payload.keywords }
+            }
+          };
+        case SET_SEARCH_RUNNING:
+          return { ...state, search: { ...state.search, ...action.payload, error: null } };
+        case SET_SEARCH_PROGRESS:
+          return { ...state, search: { ...state.search, ...action.payload } };
+        case APPEND_RAW_ADS:
+          return { ...state, search: { ...state.search, rawAds: [...state.search.rawAds, ...action.payload] } };
+        case SET_SEARCH_ERROR:
+          return { ...state, search: { ...state.search, running: false, error: action.payload } };
+        case SET_SCORING_RUNNING:
+          return { ...state, scoring: { ...state.scoring, ...action.payload, error: null } };
+        case SET_SCORING_PROGRESS:
+          return { ...state, scoring: { ...state.scoring, current: action.payload.current } };
+        case APPEND_SCORED_ADS: {
+          const newAds = [...state.scoring.scoredAds, ...action.payload];
+          newAds.sort((a, b) => b.confidence_score - a.confidence_score);
+          return { ...state, scoring: { ...state.scoring, scoredAds: newAds } };
+        }
+        case SET_SCORING_ERROR:
+          return { ...state, scoring: { ...state.scoring, running: false, error: action.payload } };
+        case SET_VIEW:
+          return { ...state, display: { ...state.display, view: action.payload } };
+        case SET_FILTER:
+          return { ...state, display: { ...state.display, filters: { ...state.display.filters, ...action.payload }, page: 1 } };
+        case SET_PAGE:
+          return { ...state, display: { ...state.display, page: action.payload } };
+        case ADD_TOAST:
+          return { ...state, toasts: [...state.toasts, action.payload] };
+        case REMOVE_TOAST:
+          return { ...state, toasts: state.toasts.filter(t => t.id !== action.payload) };
+        default:
+          return state;
+      }
+    }
+
+    // --- API UTILS ---
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const toastId = () => Math.random().toString(36).slice(2, 9);
+    
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload  = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = CONFIG.FETCH_TIMEOUT_MS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { ...options, signal: controller.signal });
+        clearTimeout(timer);
+        return res;
+      } catch (err) {
+        clearTimeout(timer);
+        if (err.name === 'AbortError') throw new Error(COPY.ERR_GEMINI_TIMEOUT);
+        throw err;
+      }
+    }
+
+    async function callGemini(apiKey, parts) {
+      const url = `${CONFIG.GEMINI_ENDPOINT}${CONFIG.GEMINI_MODEL}:generateContent?key=${apiKey}`;
+      const res = await fetchWithTimeout(url, {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ contents: [{ parts }] }),
+      });
+      if (res.status === 429) throw new Error('GEMINI_QUOTA');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err?.error?.message ?? `Gemini HTTP ${res.status}`);
+      }
+      const data = await res.json();
+      return data.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    }
+
+    async function callGeminiJSON(apiKey, parts) {
+      const extract = (text) => JSON.parse(text.replace(/```json|```/gi, '').trim());
+      let text = await callGemini(apiKey, parts);
+      try {
+        return extract(text);
+      } catch {
+        const retryParts = [...parts, { text: '\n\nReturn ONLY valid JSON. No markdown, no backticks.' }];
+        text = await callGemini(apiKey, retryParts);
+        return extract(text);
+      }
+    }
+
+    async function generateDemoAds(apiKey, keywords, category) {
+      const parts = [
+        { text: `You are simulating Facebook Ads Library results for a MENA e-commerce product researcher.\nBased on these keywords: ${JSON.stringify(keywords)}\nAnd this product category: ${category}\n\nGenerate 12 realistic fake Facebook ads as a JSON array. Each object must have:\n- id: unique string\n- page_name: realistic brand/seller name\n- ad_creative_bodies: array with 1 ad copy string (persuasive, realistic)\n- ad_creative_link_titles: array with 1 string\n- ad_creative_link_descriptions: array with 1 string  \n- ad_creative_link_captions: array with 1 string\n- ad_snapshot_url: ""\n- ad_delivery_start_time: ISO date string within last 90 days\n- ad_delivery_stop_time: null\n- currency: "USD"\n- spend: {}\n\nMake ads feel real — mix Arabic, French and English copy. Vary the sellers. Return ONLY the JSON array.` }
+      ];
+      return await callGeminiJSON(apiKey, parts);
+    }
+
+    async function fetchFbAds(fbToken, keyword, countries = CONFIG.FB_TARGET_COUNTRIES) {
+      const params = new URLSearchParams({
+        search_terms:         keyword,
+        ad_type:              'ALL',
+        ad_reached_countries: JSON.stringify(countries),
+        limit:                20,
+        access_token:         fbToken,
+        fields: [
+          'id', 'ad_creative_bodies', 'ad_creative_link_captions',
+          'ad_creative_link_titles', 'ad_creative_link_descriptions',
+          'ad_snapshot_url', 'page_name',
+          'ad_delivery_start_time', 'ad_delivery_stop_time',
+          'currency', 'spend',
+        ].join(','),
+      });
+      const res = await fetchWithTimeout(`${CONFIG.FB_GRAPH_ENDPOINT}?${params}`);
+      if (res.status === 429) throw new Error('RATE_LIMIT');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        const msg = err?.error?.message ?? '';
+        if (msg.toLowerCase().includes('permission')) throw new Error('FB_PERMS');
+        throw new Error(msg || `FB API HTTP ${res.status}`);
+      }
+      return (await res.json()).data ?? [];
+    }
+
+    async function validateGeminiKey(apiKey) {
+      try {
+        const text = await callGemini(apiKey, [{ text: 'Say "ok" and nothing else.' }]);
+        return typeof text === 'string' && text.length > 0;
+      } catch (err) {
+        if (err.message === 'GEMINI_QUOTA') throw err;
+        throw new Error('INVALID');
+      }
+    }
+
+    async function validateFbToken(fbToken) {
+      try {
+        const res = await fetchWithTimeout(`${CONFIG.FB_ME_ENDPOINT}?fields=id&access_token=${fbToken}`);
+        if (!res.ok) {
+           const err = await res.json().catch(()=>({}));
+           const msg = err?.error?.message ?? '';
+           if (msg.toLowerCase().includes('permission')) throw new Error('FB_PERMS');
+           throw new Error('INVALID');
+        }
+        return !!(await res.json())?.id;
+      } catch (err) {
+        throw err;
+      }
+    }
+
+    // --- REUSABLE UI COMPONENTS ---
+    const SkeletonBlock = ({ w = 'w-full', h = 'h-4', className = '' }) => (
+      <div className={`skeleton ${w} ${h} ${className}`} aria-hidden="true" />
+    );
+
+    function KeywordsSkeleton() {
+      return (
+        <div className="flex flex-wrap gap-2 mt-3" aria-busy="true" aria-label="Loading keywords">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <SkeletonBlock key={i} w="w-24" h="h-7" className="rounded-full" />
+          ))}
+        </div>
+      );
+    }
+
+    function CardSkeleton() {
+      return (
+        <div className="bg-raised border border-border rounded-xl p-4 space-y-3">
+          <SkeletonBlock h="h-36" className="rounded-lg" />
+          <SkeletonBlock w="w-3/4" />
+          <SkeletonBlock w="w-full" />
+          <SkeletonBlock w="w-1/2" h="h-3" />
+        </div>
+      );
+    }
+
+    function TableRowSkeleton() {
+      return (
+        <tr className="border-b border-border/50">
+          <td className="p-3"><SkeletonBlock w="w-32" /></td>
+          <td className="p-3 text-right"><SkeletonBlock w="w-8" className="ml-auto" /></td>
+          <td className="p-3"><SkeletonBlock w="w-16" className="rounded-full h-6" /></td>
+          <td className="p-3 text-right"><SkeletonBlock w="w-6" className="ml-auto" /></td>
+          <td className="p-3 text-right"><SkeletonBlock w="w-6" className="ml-auto" /></td>
+          <td className="p-3 text-right"><SkeletonBlock w="w-6" className="ml-auto" /></td>
+          <td className="p-3 text-right"><SkeletonBlock w="w-6" className="ml-auto" /></td>
+          <td className="p-3"><SkeletonBlock w="w-24" /></td>
+          <td className="p-3"><SkeletonBlock w="w-16" /></td>
+        </tr>
+      );
+    }
+
+    function ArcBadge({ score, tier, size = 64 }) {
+      const radius        = (size / 2) - 8;
+      const circumference = 2 * Math.PI * radius;
+      const filled        = (score / 100) * circumference;
+      const cx            = size / 2;
+      const cy            = size / 2;
+      const tierColor     = { HIGH: '#00D4AA', MEDIUM: '#F59E0B', LOW: '#6B7280' }[tier] ?? '#6B7280';
+
+      return (
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-label={`Score: ${score} — ${tier}`}>
+          <circle cx={cx} cy={cy} r={radius} fill="none" stroke="#2E2E3E" strokeWidth="5" />
+          <circle
+            cx={cx} cy={cy} r={radius}
+            fill="none" stroke={tierColor} strokeWidth="5" strokeLinecap="round"
+            strokeDasharray={`${filled} ${circumference - filled}`}
+            strokeDashoffset={circumference * 0.25}
+            style={{ transition: 'stroke-dasharray 0.6s ease-out' }}
+          />
+          <text
+            x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle"
+            fill={tierColor} fontSize={size < 48 ? '10' : '14'}
+            fontFamily="JetBrains Mono, monospace" fontWeight="600"
+          >
+            {score}
+          </text>
+        </svg>
+      );
+    }
+
+    function OfflineBanner() {
+      const [offline, setOffline] = useState(!navigator.onLine);
+      useEffect(() => {
+        const onOffline = () => setOffline(true);
+        const onOnline  = () => setOffline(false);
+        window.addEventListener('offline', onOffline);
+        window.addEventListener('online', onOnline);
+        return () => {
+          window.removeEventListener('offline', onOffline);
+          window.removeEventListener('online', onOnline);
+        };
+      }, []);
+
+      if (!offline) return null;
+      return (
+        <div className="bg-amber-500 text-black px-4 py-2 flex items-center justify-center font-medium sticky top-0 z-50 shadow-md animate-fade-slide">
+          <Lucide.WifiOff className="mr-2" size={18} />
+          {COPY.ERR_OFFLINE}
+        </div>
+      );
+    }
+
+    function ToastManager({ toasts, dispatch }) {
+      return (
+        <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 pointer-events-none">
+          {toasts.map(t => <ToastItem key={t.id} toast={t} dispatch={dispatch} />)}
+        </div>
+      );
+    }
+
+    function ToastItem({ toast, dispatch }) {
+      const isRateLimit = toast.message.includes('Facebook rate limit');
+      const durationMs = toast.durationMs || (toast.type === 'error' ? CONFIG.TOAST_ERROR_MS : CONFIG.TOAST_DURATION_MS);
+      const [countdown, setCountdown] = useState(Math.floor(durationMs / 1000));
+
+      useEffect(() => {
+        if (isRateLimit) {
+          if (countdown <= 0) {
+            dispatch({ type: REMOVE_TOAST, payload: toast.id });
+            return;
+          }
+          const timer = setInterval(() => setCountdown(c => c - 1), 1000);
+          return () => clearInterval(timer);
+        } else {
+          const timer = setTimeout(() => {
+            dispatch({ type: REMOVE_TOAST, payload: toast.id });
+          }, durationMs);
+          return () => clearTimeout(timer);
+        }
+      }, [countdown, isRateLimit, durationMs, toast.id, dispatch]);
+
+      const bgColors = {
+        success: 'border-teal-500',
+        warning: 'border-amber-500',
+        error:   'border-red-500',
+        info:    'border-accent',
+      };
+      
+      const IconMap = {
+        success: Lucide.CheckCircle2,
+        warning: Lucide.AlertCircle,
+        error:   Lucide.XCircle,
+        info:    Lucide.Info,
+      };
+      const Icon = IconMap[toast.type] || Lucide.Info;
+
+      return (
+        <div className={`bg-raised border border-border border-l-4 ${bgColors[toast.type] || bgColors.info} text-text px-4 py-3 rounded shadow-lg flex items-center gap-3 pointer-events-auto animate-fade-slide max-w-sm`}>
+          <Icon size={20} className={toast.type === 'error' ? 'text-red-500' : toast.type === 'success' ? 'text-teal-500' : toast.type === 'warning' ? 'text-amber-500' : 'text-accent'} />
+          <div className="text-sm">
+            {isRateLimit ? COPY.SEARCH_RATE_LIMIT(countdown) : toast.message}
+          </div>
+          <button onClick={() => dispatch({ type: REMOVE_TOAST, payload: toast.id })} className="ml-auto text-subtle hover:text-text">
+            <Lucide.X size={16} />
+          </button>
+        </div>
+      );
+    }
+
+    // --- MODULE 1: API CONFIGURATION ---
+    function ConfigPanel({ config, dispatch }) {
+      const handleValidate = async () => {
+        dispatch({ type: SET_CONFIG_FIELD, payload: { validating: true, geminiValid: null, fbValid: null, geminiError: null, fbError: null }});
+        
+        const tasks = [validateGeminiKey(config.geminiKey)];
+        if (!config.demoMode) tasks.push(validateFbToken(config.fbToken));
+        else tasks.push(Promise.resolve(true));
+
+        const [gem, fb] = await Promise.allSettled(tasks);
+
+        let geminiError = null;
+        let geminiValid = false;
+        if (gem.status === 'fulfilled' && gem.value) {
+          geminiValid = true;
+        } else {
+           geminiError = gem.reason?.message === 'GEMINI_QUOTA' ? COPY.ERR_GEMINI_QUOTA : COPY.ERR_GEMINI_INVALID;
+        }
+
+        let fbError = null;
+        let fbValid = false;
+        if (fb.status === 'fulfilled' && fb.value) {
+          fbValid = true;
+        } else {
+           fbError = fb.reason?.message === 'FB_PERMS' ? COPY.ERR_FB_PERMS : COPY.ERR_FB_INVALID;
+        }
+
+        dispatch({ type: SET_VALIDATION_STATE, payload: { geminiValid, fbValid, geminiError, fbError }});
+      };
+
+      return (
+        <section className="bg-surface border border-border rounded-xl p-6">
+          <h2 className="text-lg font-semibold mb-6 flex items-center gap-2">
+            <Lucide.Settings2 className="text-accent" /> {COPY.CFG_TITLE}
+          </h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-sm font-medium text-text">{COPY.CFG_GEMINI_LABEL}</label>
+                {config.geminiValid === true && <span className="text-teal-400 text-xs flex items-center gap-1"><Lucide.CheckCircle2 size={14}/> {COPY.CFG_VALID}</span>}
+                {config.validating && <Lucide.Loader2 size={14} className="animate-spin text-subtle" />}
+              </div>
+              <input
+                type="password"
+                className="w-full bg-raised border border-border rounded p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
+                value={config.geminiKey}
+                onChange={e => dispatch({ type: SET_CONFIG_FIELD, payload: { geminiKey: e.target.value }})}
+                placeholder="AIzaSy..."
+              />
+              <p className="text-xs text-subtle mt-2">{COPY.CFG_GEMINI_HINT}</p>
+              {config.geminiError && <p className="text-xs text-red-400 mt-1 flex items-center gap-1"><Lucide.XCircle size={14}/> {config.geminiError}</p>}
+            </div>
+            
+            <div>
+              <div className="flex justify-between mb-1">
+                <label className="text-sm font-medium text-text">{COPY.CFG_FB_LABEL}</label>
+                {!config.demoMode && config.fbValid === true && <span className="text-teal-400 text-xs flex items-center gap-1"><Lucide.CheckCircle2 size={14}/> {COPY.CFG_VALID}</span>}
+                {!config.demoMode && config.validating && <Lucide.Loader2 size={14} className="animate-spin text-subtle" />}
+              </div>
+              
+              {config.demoMode ? (
+                 <div className="w-full bg-amber-500/10 border border-amber-500/20 text-amber-500 rounded p-2.5 text-sm flex items-center gap-2 mb-2">
+                    {COPY.CFG_DEMO_BADGE}
+                 </div>
+              ) : (
+                 <input
+                   type="password"
+                   className="w-full bg-raised border border-border rounded p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-accent mb-2"
+                   value={config.fbToken}
+                   onChange={e => dispatch({ type: SET_CONFIG_FIELD, payload: { fbToken: e.target.value }})}
+                   placeholder="EAAGm..."
+                 />
+              )}
+              
+              <div className="flex items-center justify-between mt-1">
+                {!config.demoMode ? (
+                   <>
+                     <p className="text-xs text-subtle">{COPY.CFG_FB_HINT}</p>
+                     <button onClick={() => dispatch({ type: SET_CONFIG_FIELD, payload: { demoMode: true, fbValid: null, fbError: null }})} className="text-xs text-amber-500 hover:text-amber-400 underline whitespace-nowrap ml-2">{COPY.CFG_DEMO_BTN}</button>
+                   </>
+                ) : (
+                   <>
+                     <p className="text-xs text-subtle">No token required in demo mode.</p>
+                     <button onClick={() => dispatch({ type: SET_CONFIG_FIELD, payload: { demoMode: false, fbValid: null }})} className="text-xs text-subtle hover:text-text underline whitespace-nowrap ml-2">{COPY.CFG_DEMO_EXIT_BTN}</button>
+                   </>
+                )}
+              </div>
+              {config.fbError && <p className="text-xs text-red-400 mt-1 flex items-center gap-1"><Lucide.XCircle size={14}/> {config.fbError}</p>}
+            </div>
+          </div>
+          
+          <div className="mt-6 flex justify-end">
+            <button
+              onClick={handleValidate}
+              disabled={config.validating || !config.geminiKey || (!config.demoMode && !config.fbToken)}
+              className="bg-accent hover:bg-accent/90 text-white px-5 py-2.5 rounded font-medium text-sm transition-colors disabled:opacity-50 flex items-center gap-2"
+            >
+              {config.validating ? <Lucide.Loader2 size={16} className="animate-spin" /> : <Lucide.ShieldCheck size={16} />}
+              {config.validating ? COPY.CFG_VALIDATING : COPY.CFG_VALIDATE_BTN}
+            </button>
+          </div>
+        </section>
+      );
+    }
+
+    // --- MODULE 2: IMAGE ANALYSIS & KEYWORD ENGINE ---
+    function Module2({ state, dispatch }) {
+      const fileInputRef = useRef(null);
+
+      const handleFile = async (file) => {
+        if (!file) return;
+        if (!CONFIG.ALLOWED_MIME.includes(file.type)) {
+          dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: COPY.UPLOAD_ERR_TYPE }});
+          return;
+        }
+        if (file.size > CONFIG.MAX_FILE_BYTES) {
+          dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: COPY.UPLOAD_ERR_SIZE }});
+          return;
+        }
+
+        try {
+          const base64 = await fileToBase64(file);
+          dispatch({ type: RESET_FROM_ANALYSIS, payload: { file, base64 }});
+        } catch (e) {
+           dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: 'File read error.' }});
+        }
+      };
+
+      const handleAnalyze = async () => {
+        dispatch({ type: SET_ANALYZING, payload: true });
+        try {
+          const parts = [
+            { inline_data: { mime_type: state.analysis.imageFile.type, data: state.analysis.imageBase64 } },
+            { text: `Analyze this product image. Return ONLY a valid JSON object with no markdown, backticks, or explanation:\n{\n  "product_name": "string",\n  "category": "string",\n  "keywords": {\n    "en": ["8 strings, ranked by Facebook ad search effectiveness"],\n    "fr": ["6 strings"],\n    "ar": ["6 strings in Arabic script"],\n    "es": ["4 strings"]\n  },\n  "marketing_terms": ["5 strings, ad-copy style in English"],\n  "search_intent": "one sentence"\n}` }
+          ];
+          const result = await callGeminiJSON(state.config.geminiKey, parts);
+          dispatch({ type: SET_ANALYSIS_RESULT, payload: result });
+        } catch (err) {
+          dispatch({ type: SET_ANALYSIS_ERROR, payload: err.message });
+          dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: COPY.ERR_GEMINI_JSON }});
+        }
+      };
+
+      const handleDrop = (e) => {
+        e.preventDefault();
+        if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFile(e.dataTransfer.files[0]);
+        }
+      };
+
+      const activeLang = state.analysis.activeLanguage;
+      const result = state.analysis.result;
+      const keywordsObj = result?.keywords || {};
+      const activeKwList = keywordsObj[activeLang] || [];
+      const selectedActiveKw = state.analysis.selectedKeywords[activeLang] || [];
+
+      const toggleKw = (kw) => {
+        const set = new Set(selectedActiveKw);
+        if (set.has(kw)) set.delete(kw);
+        else set.add(kw);
+        dispatch({ type: SET_SELECTED_KEYWORDS, payload: { lang: activeLang, keywords: Array.from(set) }});
+      };
+
+      const handleRunSearch = () => {
+        const selectedFlat = Object.values(state.analysis.selectedKeywords).flat();
+        if (selectedFlat.length === 0) return;
+        runSearch(dispatch, state.config.geminiKey, state.config.fbToken, selectedFlat, state.analysis.imageBase64, state.config.demoMode, state.analysis.result?.category);
+      };
+
+      return (
+        <section className="bg-surface border border-border rounded-xl p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-4 space-y-4">
+               <h3 className="text-lg font-semibold">{COPY.UPLOAD_TITLE}</h3>
+               <div
+                 role="button" aria-label="Upload product image" tabIndex={0}
+                 className="border-2 border-dashed border-border bg-raised rounded-xl p-8 flex flex-col items-center justify-center text-center cursor-pointer hover:border-subtle transition-colors focus:outline-none focus:ring-2 focus:ring-accent"
+                 onDragOver={e => e.preventDefault()}
+                 onDrop={handleDrop}
+                 onClick={() => fileInputRef.current?.click()}
+                 onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && fileInputRef.current?.click()}
+               >
+                  <input type="file" ref={fileInputRef} className="hidden" accept={CONFIG.ALLOWED_MIME.join(',')} onChange={e => handleFile(e.target.files[0])} />
+                  {state.analysis.imageBase64 ? (
+                    <img src={`data:${state.analysis.imageFile.type};base64,${state.analysis.imageBase64}`} className="rounded-lg object-contain max-h-40" alt="Uploaded product" />
+                  ) : (
+                    <>
+                      <Lucide.ImagePlus className="text-subtle mb-3" size={32} />
+                      <p className="text-sm text-subtle">{COPY.UPLOAD_HINT}</p>
+                    </>
+                  )}
+               </div>
+               {state.analysis.imageBase64 && !state.analysis.result && !state.analysis.analyzing && (
+                 <button onClick={handleAnalyze} className="w-full bg-accent hover:bg-accent/90 text-white py-2.5 rounded font-medium transition-colors">
+                   {COPY.UPLOAD_ANALYZE_BTN}
+                 </button>
+               )}
+            </div>
+
+            <div className="lg:col-span-8">
+              {state.analysis.analyzing && (
+                <div className="space-y-4">
+                  <SkeletonBlock h="h-8" w="w-1/2" />
+                  <SkeletonBlock h="h-4" w="w-3/4" />
+                  <KeywordsSkeleton />
+                </div>
+              )}
+              {result && !result.product_name && (
+                <div className="bg-amber-500/10 border border-amber-500/20 text-amber-500 px-4 py-3 rounded flex items-center gap-2 text-sm">
+                  <Lucide.AlertTriangle size={16} /> {COPY.UPLOAD_NO_PRODUCT}
+                </div>
+              )}
+              {result && result.product_name && (
+                 <div className="space-y-6 animate-fade-slide">
+                    <div>
+                      <h2 className="text-2xl font-bold text-text flex items-center gap-3">
+                        {result.product_name} <span className="text-sm font-normal text-subtle bg-raised px-2 py-1 rounded">{result.category}</span>
+                      </h2>
+                      <p className="text-subtle italic mt-2 text-sm">{result.search_intent}</p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between border-b border-border mb-4">
+                         <div className="flex gap-4">
+                           {['en', 'fr', 'ar', 'es'].map(lang => (
+                             <button
+                               key={lang}
+                               onClick={() => dispatch({ type: SET_ACTIVE_LANGUAGE, payload: lang })}
+                               className={`pb-2 text-sm font-medium transition-colors uppercase ${activeLang === lang ? 'text-accent border-b-2 border-accent' : 'text-subtle hover:text-text'}`}
+                             >
+                               {lang}
+                             </button>
+                           ))}
+                         </div>
+                         <div className="text-xs text-subtle pb-2">
+                           {COPY.KEYWORD_BADGE(selectedActiveKw.length, activeKwList.length)}
+                         </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-3 mb-4">
+                         <button className="text-xs text-subtle hover:text-text underline" onClick={() => dispatch({ type: SET_SELECTED_KEYWORDS, payload: { lang: activeLang, keywords: [...activeKwList] }})}>{COPY.KEYWORD_SELECT_ALL}</button>
+                         <button className="text-xs text-subtle hover:text-text underline" onClick={() => dispatch({ type: SET_SELECTED_KEYWORDS, payload: { lang: activeLang, keywords: [] }})}>{COPY.KEYWORD_DESELECT_ALL}</button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-2" dir={activeLang === 'ar' ? 'rtl' : 'ltr'}>
+                        {activeKwList.map(kw => {
+                          const isSelected = selectedActiveKw.includes(kw);
+                          return (
+                            <div
+                              key={kw}
+                              onClick={() => toggleKw(kw)}
+                              className={`group cursor-pointer rounded-full px-3 py-1.5 text-sm flex items-center gap-2 transition-colors duration-150 ${isSelected ? 'bg-accent text-white border-transparent' : 'bg-raised border border-border text-subtle hover:border-subtle'} ${activeLang === 'ar' ? 'font-arabic' : ''}`}
+                            >
+                              <span>{kw}</span>
+                              <button onClick={(e) => { e.stopPropagation(); navigator.clipboard.writeText(kw); dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'info', message: 'Copied to clipboard' }}) }} className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Lucide.Copy size={12} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {Object.values(state.analysis.selectedKeywords).flat().length > 0 && (
+                        <div className="mt-8 flex justify-end">
+                          <button onClick={handleRunSearch} disabled={state.search.running} className="bg-teal-500 hover:bg-teal-400 text-bg px-6 py-2.5 rounded font-semibold transition-colors flex items-center gap-2">
+                            {state.search.running ? <Lucide.Loader2 size={16} className="animate-spin" /> : <Lucide.Search size={16} />}
+                            {COPY.KEYWORD_RUN_BTN}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                 </div>
+              )}
+            </div>
+          </div>
+        </section>
+      );
+    }
+
+    // --- SEARCH LOGIC ---
+    async function runSearch(dispatch, geminiKey, fbToken, selectedKeywords, imageBase64, isDemo, category) {
+      if (isDemo) {
+        dispatch({ type: SET_SEARCH_RUNNING, payload: { running: true, totalIters: 1, rawAds: [] } });
+        dispatch({ type: SET_SEARCH_PROGRESS, payload: { currentKeyword: 'AI Generating Demo Ads...', currentIter: 1 } });
+        
+        try {
+          const ads = await generateDemoAds(geminiKey, selectedKeywords, category);
+          dispatch({ type: APPEND_RAW_ADS, payload: ads });
+          dispatch({ type: SET_SEARCH_RUNNING, payload: { running: false } });
+          
+          if (ads.length === 0) {
+             dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'warning', message: COPY.SEARCH_ZERO } });
+          } else {
+             dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'success', message: COPY.SEARCH_COMPLETE(ads.length, selectedKeywords.length) } });
+             runScoring(dispatch, geminiKey, ads, imageBase64);
+          }
+        } catch (err) {
+          dispatch({ type: SET_SEARCH_ERROR, payload: err.message });
+          dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: err.message } });
+        }
+        return;
+      }
+
+      const keywords = selectedKeywords.slice(0, CONFIG.MAX_KEYWORD_ITERS);
+      const seen = new Map();
+
+      dispatch({ type: SET_SEARCH_RUNNING, payload: { running: true, totalIters: keywords.length, rawAds: [] } });
+
+      for (let i = 0; i < keywords.length; i++) {
+        const kw = keywords[i];
+        dispatch({ type: SET_SEARCH_PROGRESS, payload: { currentKeyword: kw, currentIter: i + 1 } });
+
+        let attempt = 0;
+        while (attempt <= CONFIG.RETRY_LIMIT) {
+          try {
+            const ads = await fetchFbAds(fbToken, kw);
+            ads.forEach((ad) => { if (!seen.has(ad.id)) seen.set(ad.id, ad); });
+            break;
+          } catch (err) {
+            if (err.message === 'RATE_LIMIT') {
+              if (attempt < CONFIG.RETRY_LIMIT) {
+                dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'warning', message: COPY.SEARCH_RATE_LIMIT(CONFIG.RATE_LIMIT_PAUSE_MS/1000), durationMs: CONFIG.RATE_LIMIT_PAUSE_MS + 500 } });
+                await delay(CONFIG.RATE_LIMIT_PAUSE_MS);
+                attempt++;
+              } else {
+                dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: 'Rate limit exceeded, skipping keyword.' } });
+                break;
+              }
+            } else {
+              dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'error', message: err.message } });
+              break;
+            }
+          }
+        }
+        await delay(CONFIG.BATCH_DELAY_MS);
+      }
+
+      const rawAds = Array.from(seen.values());
+      dispatch({ type: APPEND_RAW_ADS, payload: rawAds });
+      dispatch({ type: SET_SEARCH_RUNNING, payload: { running: false } });
+
+      if (rawAds.length === 0) {
+         dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'warning', message: COPY.SEARCH_ZERO } });
+      } else {
+         dispatch({ type: ADD_TOAST, payload: { id: toastId(), type: 'success', message: COPY.SEARCH_COMPLETE(rawAds.length, keywords.length) } });
+         runScoring(dispatch, geminiKey, rawAds, imageBase64);
+      }
+    }
+
+    function Module3({ search }) {
+      if (!search.running) return null;
+      const progress = search.totalIters ? (search.currentIter / search.totalIters) * 100 : 0;
+      return (
+        <section className="bg-surface border border-border rounded-xl p-6 animate-fade-slide">
+           <div className="flex items-center justify-between mb-3 text-sm font-medium">
+              <span className="text-teal-400 flex items-center gap-2"><Lucide.Search size={16} className="animate-pulse" /> Scanning FB Graph API</span>
+              <span className="text-subtle">{COPY.SEARCH_PROGRESS(search.currentKeyword, search.currentIter, search.totalIters)}</span>
+           </div>
+           <div role="progressbar" aria-valuenow={search.currentIter} aria-valuemax={search.totalIters} className="h-1.5 bg-raised rounded-full overflow-hidden">
+              <div className="h-full bg-teal-400" style={{ width: `${progress}%`, transition: 'width 0.3s ease-out' }} />
+           </div>
+        </section>
+      );
+    }
+
+    // --- SCORING LOGIC ---
+    async function scoreAd(apiKey, ad, imageBase64) {
+      const parts = [
+        { inline_data: { mime_type: 'image/jpeg', data: imageBase64 } },
+        { text: `You are a product similarity analyst for a MENA e-commerce business.\nThe source product image is attached.\n\nAd data:\n- Ad copy: ${JSON.stringify(ad.ad_creative_bodies)}\n- Page name: ${ad.page_name}\n- Link title: ${JSON.stringify(ad.ad_creative_link_titles)}\n- Description: ${JSON.stringify(ad.ad_creative_link_descriptions)}\n- Snapshot URL: ${ad.ad_snapshot_url}\n\nScore this ad's similarity to the source product on 4 vectors.\nReturn ONLY valid JSON with no markdown or explanation:\n{\n  "visual_score":     0-25,\n  "copy_score":       0-25,\n  "landing_score":    0-25,\n  "offer_score":      0-25,\n  "confidence_score": 0-100,\n  "tier":             "HIGH" | "MEDIUM" | "LOW",\n  "explanation":      "2-sentence plain English reason",\n  "is_exact_match":   true | false\n}\n\nRules:\n- confidence_score = visual_score + copy_score + landing_score + offer_score\n- HIGH >= 70 · MEDIUM 40-69 · LOW < 40\n- is_exact_match = true only if selling the exact same product variant` }
+      ];
+      const result = await callGeminiJSON(apiKey, parts);
+      return { raw: ad, ...result };
+    }
+
+    async function runScoring(dispatch, apiKey, rawAds, imageBase64) {
+      dispatch({ type: SET_SCORING_RUNNING, payload: { running: true, total: rawAds.length, scoredAds: [] } });
+
+      for (let i = 0; i < rawAds.length; i += CONFIG.SCORE_BATCH_SIZE) {
+        const batch = rawAds.slice(i, i + CONFIG.SCORE_BATCH_SIZE);
+        const results = await Promise.all(
+          batch.map(async (ad, j) => {
+            dispatch({ type: SET_SCORING_PROGRESS, payload: { current: i + j + 1 } });
+            try {
+              return await scoreAd(apiKey, ad, imageBase64);
+            } catch {
+              return { raw: ad, ...SCORE_FALLBACK };
+            }
+          })
+        );
+        dispatch({ type: APPEND_SCORED_ADS, payload: results });
+        if (i + CONFIG.SCORE_BATCH_SIZE < rawAds.length) await delay(CONFIG.BATCH_DELAY_MS);
+      }
+      dispatch({ type: SET_SCORING_RUNNING, payload: { running: false } });
+    }
+
+    function Module4({ scoring }) {
+      if (!scoring.running && scoring.scoredAds.length === 0) return null;
+      if (!scoring.running && scoring.scoredAds.length > 0 && scoring.scoredAds.every(a => a.tier === 'LOW')) {
+         return (
+            <div className="bg-accent/10 border border-accent/20 text-accent px-4 py-3 rounded-xl flex items-center gap-2 text-sm">
+              <Lucide.Info size={16} /> {COPY.SCORING_LOW_MATCH}
+            </div>
+         );
+      }
+      if (!scoring.running) return null;
+
+      const progress = scoring.total ? (scoring.current / scoring.total) * 100 : 0;
+      return (
+        <section className="bg-surface border border-border rounded-xl p-6 animate-fade-slide">
+           <div className="flex items-center justify-between mb-3 text-sm font-medium">
+              <span className="text-accent flex items-center gap-2"><Lucide.Cpu size={16} className="animate-pulse" /> Vision AI Scoring Engine</span>
+              <span className="text-subtle">{COPY.SCORING_PROGRESS(scoring.current, scoring.total)}</span>
+           </div>
+           <div role="progressbar" aria-valuenow={scoring.current} aria-valuemax={scoring.total} className="h-1.5 bg-raised rounded-full overflow-hidden">
+              <div className="h-full bg-accent" style={{ width: `${progress}%`, transition: 'width 0.3s ease-out' }} />
+           </div>
+        </section>
+      );
+    }
+
+    // --- MODULE 5: RESULTS DISPLAY ---
+    function IframePreview({ src, title }) {
+      const [err, setErr] = useState(false);
+      if (err || !src) return <div className="w-full h-full bg-raised flex items-center justify-center text-subtle text-xs p-4 text-center">{COPY.PREVIEW_UNAVAILABLE}</div>;
+      return <iframe src={src} title={title} sandbox="allow-same-origin allow-scripts" loading="lazy" onError={() => setErr(true)} className="w-full h-full border-0" />;
+    }
+
+    function ViewSwitcher({ view, setView }) {
+      const views = [
+        { id: 'card', icon: Lucide.LayoutGrid, label: COPY.VIEW_CARD },
+        { id: 'table', icon: Lucide.TableProperties, label: COPY.VIEW_TABLE },
+        { id: 'gallery', icon: Lucide.Images, label: COPY.VIEW_GALLERY },
+        { id: 'kanban', icon: Lucide.Columns, label: COPY.VIEW_KANBAN },
+      ];
+      return (
+        <div className="flex p-1 bg-raised rounded-lg border border-border">
+          {views.map(v => (
+            <button
+              key={v.id}
+              onClick={() => setView(v.id)}
+              className={`flex items-center gap-2 px-3 py-1.5 rounded text-sm font-medium transition-colors ${view === v.id ? 'bg-accent text-white shadow' : 'text-subtle hover:text-text'}`}
+              title={`Switch to ${v.label} view`}
+            >
+              <v.icon size={16} /> <span className="hidden sm:inline">{v.label}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+
+    function Module5({ state, dispatch }) {
+      const { scoring, display } = state;
+      const { filters, view, page } = display;
+      const [filtersOpen, setFiltersOpen] = useState(false);
+
+      if (scoring.scoredAds.length === 0 && !scoring.running) return null;
+
+      const filteredAds = useMemo(() => {
+        let arr = [...scoring.scoredAds];
+        if (filters.tier !== 'ALL') arr = arr.filter(a => a.tier === filters.tier);
+        if (filters.activeSince !== 'ANY') {
+          const now = new Date();
+          const limit = new Date();
+          if (filters.activeSince === '7d') limit.setDate(now.getDate() - 7);
+          if (filters.activeSince === '30d') limit.setDate(now.getDate() - 30);
+          if (filters.activeSince === '90d') limit.setDate(now.getDate() - 90);
+          arr = arr.filter(a => new Date(a.raw.ad_delivery_start_time) >= limit);
+        }
+        
+        arr.sort((a, b) => {
+          if (filters.sortBy === 'score_desc') return b.confidence_score - a.confidence_score;
+          if (filters.sortBy === 'score_asc') return a.confidence_score - b.confidence_score;
+          const da = new Date(a.raw.ad_delivery_start_time).getTime();
+          const db = new Date(b.raw.ad_delivery_start_time).getTime();
+          if (filters.sortBy === 'date_desc') return db - da;
+          if (filters.sortBy === 'date_asc') return da - db;
+          return 0;
+        });
+        return arr;
+      }, [scoring.scoredAds, filters]);
+
+      const paginatedAds = filteredAds.slice((page - 1) * CONFIG.RESULTS_PER_PAGE, page * CONFIG.RESULTS_PER_PAGE);
+      const totalPages = Math.ceil(filteredAds.length / CONFIG.RESULTS_PER_PAGE);
+
+      const highCount = scoring.scoredAds.filter(a => a.tier === 'HIGH').length;
+      const medCount = scoring.scoredAds.filter(a => a.tier === 'MEDIUM').length;
+      const lowCount = scoring.scoredAds.filter(a => a.tier === 'LOW').length;
+      const exactCount = scoring.scoredAds.filter(a => a.is_exact_match).length;
+      const isFiltered = filters.tier !== 'ALL' || filters.activeSince !== 'ANY' || filters.sortBy !== 'score_desc';
+
+      return (
+        <section className="space-y-6">
+           <div className="bg-surface border border-border rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20 shadow-sm backdrop-blur-md bg-surface/90">
+              <div className="flex items-center gap-4 text-sm font-mono text-text">
+                 <span className="font-semibold font-sans">{COPY.SUMMARY_FOUND(scoring.scoredAds.length)}</span>
+                 <span className="text-subtle">·</span>
+                 <span className="text-teal-400">{highCount} HIGH</span>
+                 <span className="text-subtle">·</span>
+                 <span className="text-amber-500">{medCount} MEDIUM</span>
+                 <span className="text-subtle">·</span>
+                 <span className="text-muted">{lowCount} LOW</span>
+                 {exactCount > 0 && <><span className="text-subtle">·</span><span className="text-accent">{COPY.SUMMARY_EXACT(exactCount)}</span></>}
+              </div>
+              <div className="flex items-center gap-4">
+                 <button className="sm:hidden text-subtle hover:text-text font-medium text-sm" onClick={() => setFiltersOpen(!filtersOpen)}>{COPY.FILTERS_TOGGLE}</button>
+                 <ViewSwitcher view={view} setView={v => dispatch({ type: SET_VIEW, payload: v })} />
+              </div>
+           </div>
+
+           <div className={`bg-surface border border-border rounded-xl p-4 sm:p-6 transition-all ${filtersOpen ? 'block' : 'hidden sm:block'}`}>
+              <div className="flex justify-between items-center mb-4">
+                <h4 className="font-semibold flex items-center gap-2"><Lucide.Filter size={16} className="text-subtle" /> Filters</h4>
+                {isFiltered && <button onClick={() => dispatch({ type: SET_FILTER, payload: { tier: 'ALL', activeSince: 'ANY', sortBy: 'score_desc' }})} className="text-xs text-accent hover:underline">{COPY.FILTERS_RESET}</button>}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                <div>
+                   <label className="text-xs text-subtle block mb-2 uppercase tracking-wider font-semibold">Tier</label>
+                   <select className="w-full bg-raised border border-border rounded p-2 text-sm focus:outline-none focus:border-accent" value={filters.tier} onChange={e => dispatch({ type: SET_FILTER, payload: { tier: e.target.value }})}>
+                     <option value="ALL">ALL TIERS</option>
+                     <option value="HIGH">HIGH (≥ 70)</option>
+                     <option value="MEDIUM">MEDIUM (40-69)</option>
+                     <option value="LOW">LOW (&lt; 40)</option>
+                   </select>
+                </div>
+                <div>
+                   <label className="text-xs text-subtle block mb-2 uppercase tracking-wider font-semibold">Active Since</label>
+                   <select className="w-full bg-raised border border-border rounded p-2 text-sm focus:outline-none focus:border-accent" value={filters.activeSince} onChange={e => dispatch({ type: SET_FILTER, payload: { activeSince: e.target.value }})}>
+                     <option value="ANY">Any time</option>
+                     <option value="7d">Last 7 days</option>
+                     <option value="30d">Last 30 days</option>
+                     <option value="90d">Last 90 days</option>
+                   </select>
+                </div>
+                <div>
+                   <label className="text-xs text-subtle block mb-2 uppercase tracking-wider font-semibold">Sort By</label>
+                   <select className="w-full bg-raised border border-border rounded p-2 text-sm focus:outline-none focus:border-accent" value={filters.sortBy} onChange={e => dispatch({ type: SET_FILTER, payload: { sortBy: e.target.value }})}>
+                     <option value="score_desc">Confidence (High → Low)</option>
+                     <option value="score_asc">Confidence (Low → High)</option>
+                     <option value="date_desc">Newest First</option>
+                     <option value="date_asc">Oldest First</option>
+                   </select>
+                </div>
+              </div>
+           </div>
+
+           {filteredAds.length === 0 && !scoring.running ? (
+             <div className="py-20 text-center">
+               <Lucide.SearchX size={48} className="mx-auto text-subtle mb-4" />
+               <h3 className="text-lg font-medium">{COPY.EMPTY_RESULTS}</h3>
+               <p className="text-subtle mt-1">{COPY.EMPTY_ACTION}</p>
+             </div>
+           ) : (
+             <div className="min-h-[400px]">
+               {view === 'card' && (
+                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                   {paginatedAds.map((ad, i) => (
+                      <div key={ad.raw.id} className="bg-raised border border-border rounded-xl p-4 transition-all duration-200 hover:border-border hover:shadow-lg hover:shadow-accent/10 relative animate-fade-slide group" style={{ animationDelay: `${i * 40}ms` }}>
+                         <div className="absolute top-4 right-4 z-10 drop-shadow-md">
+                           <ArcBadge score={ad.confidence_score} tier={ad.tier} size={56} />
+                         </div>
+                         <div className="h-48 rounded-lg overflow-hidden border border-border/50 mb-4 bg-bg relative">
+                           <IframePreview src={ad.raw.ad_snapshot_url} title={`Ad from ${ad.raw.page_name}`} />
+                           <div className="absolute inset-0 bg-transparent group-hover:bg-black/10 transition-colors pointer-events-none"></div>
+                         </div>
+                         <h4 className="font-semibold text-text truncate mb-2">{ad.raw.page_name}</h4>
+                         <p className="text-sm text-subtle line-clamp-3 mb-4 min-h-[60px]">{ad.raw.ad_creative_bodies?.[0] || 'No ad copy'}</p>
+                         
+                         <div className="flex items-center gap-2 mb-3">
+                           <span className={`text-xs px-2 py-0.5 rounded font-medium ${ad.tier === 'HIGH' ? 'bg-teal-500/20 text-teal-400' : ad.tier === 'MEDIUM' ? 'bg-amber-500/20 text-amber-500' : 'bg-muted/20 text-muted'}`}>{ad.tier} MATCH</span>
+                           {ad.is_exact_match && <span className="text-xs px-2 py-0.5 rounded font-medium bg-teal-500/20 text-teal-400">{COPY.EXACT_MATCH_BADGE}</span>}
+                         </div>
+
+                         <div className="w-full h-1.5 rounded-full flex overflow-hidden mb-3 gap-0.5">
+                            <div className="bg-accent h-full" style={{ width: `${ad.visual_score}%` }} title={`Visual: ${ad.visual_score}`}></div>
+                            <div className="bg-teal-400 h-full" style={{ width: `${ad.copy_score}%` }} title={`Copy: ${ad.copy_score}`}></div>
+                            <div className="bg-amber-500 h-full" style={{ width: `${ad.landing_score}%` }} title={`Landing: ${ad.landing_score}`}></div>
+                            <div className="bg-blue-500 h-full" style={{ width: `${ad.offer_score}%` }} title={`Offer: ${ad.offer_score}`}></div>
+                         </div>
+
+                         <p className="text-xs text-subtle italic line-clamp-2 mb-4 h-8">{ad.explanation}</p>
+                         
+                         <button onClick={() => window.open(ad.raw.ad_snapshot_url, '_blank')} className="w-full py-2 border border-border rounded text-sm font-medium hover:bg-surface hover:text-text transition-colors flex items-center justify-center gap-2">
+                           {COPY.AD_VIEW_BTN}
+                         </button>
+                      </div>
+                   ))}
+                   {scoring.running && Array.from({length: 3}).map((_, i) => <CardSkeleton key={`sk-${i}`} />)}
+                 </div>
+               )}
+
+               {view === 'table' && (
+                 <div className="overflow-x-auto border border-border rounded-xl bg-raised">
+                   <table className="w-full text-sm text-left">
+                     <thead className="text-xs uppercase text-subtle bg-surface sticky top-0 z-10 shadow-sm border-b border-border">
+                       <tr>
+                         <th className="p-4 cursor-pointer hover:text-text" onClick={() => dispatch({ type: SET_FILTER, payload: { sortBy: filters.sortBy === 'date_desc' ? 'date_asc' : 'date_desc' }})}>Page Name</th>
+                         <th className="p-4 text-right cursor-pointer hover:text-text" onClick={() => dispatch({ type: SET_FILTER, payload: { sortBy: filters.sortBy === 'score_desc' ? 'score_asc' : 'score_desc' }})}>Score</th>
+                         <th className="p-4">Tier</th>
+                         <th className="p-4 text-right">Visual</th>
+                         <th className="p-4 text-right">Copy</th>
+                         <th className="p-4 text-right">Landing</th>
+                         <th className="p-4 text-right">Offer</th>
+                         <th className="p-4">Active Since</th>
+                         <th className="p-4">Action</th>
+                       </tr>
+                     </thead>
+                     <tbody>
+                       {filteredAds.map((ad, i) => (
+                         <tr key={ad.raw.id} className="border-b border-border/50 hover:bg-border/40 transition-colors animate-fade-slide" style={{ animationDelay: `${i * 20}ms` }}>
+                           <td className="p-4 font-medium text-text">{ad.raw.page_name}</td>
+                           <td className="p-4 text-right font-mono flex justify-end items-center gap-2">
+                              {ad.confidence_score} <ArcBadge score={ad.confidence_score} tier={ad.tier} size={28} />
+                           </td>
+                           <td className="p-4">
+                             <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${ad.tier === 'HIGH' ? 'bg-teal-500/20 text-teal-400' : ad.tier === 'MEDIUM' ? 'bg-amber-500/20 text-amber-500' : 'bg-muted/20 text-muted'}`}>{ad.tier}</span>
+                           </td>
+                           <td className="p-4 text-right font-mono text-accent">{ad.visual_score}</td>
+                           <td className="p-4 text-right font-mono text-teal-400">{ad.copy_score}</td>
+                           <td className="p-4 text-right font-mono text-amber-500">{ad.landing_score}</td>
+                           <td className="p-4 text-right font-mono text-blue-500">{ad.offer_score}</td>
+                           <td className="p-4 text-subtle">{ad.raw.ad_delivery_start_time.split('T')[0]}</td>
+                           <td className="p-4">
+                             <button onClick={() => window.open(ad.raw.ad_snapshot_url, '_blank')} className="text-accent hover:text-white flex items-center gap-1 font-medium"><Lucide.ExternalLink size={14} /> View</button>
+                           </td>
+                         </tr>
+                       ))}
+                       {scoring.running && Array.from({length: 3}).map((_, i) => <TableRowSkeleton key={`sk-tb-${i}`} />)}
+                     </tbody>
+                   </table>
+                 </div>
+               )}
+
+               {view === 'gallery' && (
+                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                   {paginatedAds.map((ad, i) => (
+                     <div key={ad.raw.id} className="aspect-square bg-raised rounded-xl overflow-hidden relative group animate-fade-slide" style={{ animationDelay: `${i * 40}ms` }}>
+                        <IframePreview src={ad.raw.ad_snapshot_url} title={`Ad from ${ad.raw.page_name}`} />
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 translate-y-2 group-hover:translate-y-0 transition-transform">
+                           <div className="flex justify-between items-end">
+                             <div>
+                               <h4 className="font-semibold text-white drop-shadow truncate w-40">{ad.raw.page_name}</h4>
+                               <button onClick={() => window.open(ad.raw.ad_snapshot_url, '_blank')} className="text-xs text-accent hover:text-white mt-1 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity"><Lucide.ExternalLink size={12} /> View Source</button>
+                             </div>
+                             <ArcBadge score={ad.confidence_score} tier={ad.tier} size={40} />
+                           </div>
+                        </div>
+                     </div>
+                   ))}
+                   {scoring.running && Array.from({length: 3}).map((_, i) => <SkeletonBlock key={`sk-gl-${i}`} className="aspect-square rounded-xl" />)}
+                 </div>
+               )}
+
+               {view === 'kanban' && (
+                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 overflow-x-auto pb-4">
+                   {['HIGH', 'MEDIUM', 'LOW'].map(tier => {
+                     const colAds = filteredAds.filter(a => a.tier === tier).sort((a,b) => b.confidence_score - a.confidence_score);
+                     const avg = colAds.length ? Math.round(colAds.reduce((sum, a) => sum + a.confidence_score, 0) / colAds.length) : 0;
+                     const tierColor = tier === 'HIGH' ? 'text-teal-400' : tier === 'MEDIUM' ? 'text-amber-500' : 'text-muted';
+                     const tierBg = tier === 'HIGH' ? 'bg-teal-500/10 border-teal-500/20' : tier === 'MEDIUM' ? 'bg-amber-500/10 border-amber-500/20' : 'bg-muted/10 border-border';
+                     
+                     return (
+                       <div key={tier} className="bg-surface border border-border rounded-xl flex flex-col h-[70vh]">
+                          <div className={`p-4 border-b ${tierBg} rounded-t-xl flex justify-between items-center sticky top-0`}>
+                             <div className="flex items-center gap-2">
+                               <span className={`font-bold uppercase tracking-wider text-sm ${tierColor}`}>{tier}</span>
+                               <span className="bg-bg px-2 py-0.5 rounded-full text-xs text-text">{colAds.length}</span>
+                             </div>
+                             <span className="font-mono text-xs text-subtle">AVG {avg}</span>
+                          </div>
+                          <div className="flex-1 overflow-y-auto p-3 space-y-3 hide-scrollbar">
+                             {colAds.map((ad, i) => (
+                               <div key={ad.raw.id} className="bg-raised border border-border rounded-lg p-3 hover:border-accent transition-colors cursor-pointer animate-fade-slide group" onClick={() => window.open(ad.raw.ad_snapshot_url, '_blank')} style={{ animationDelay: `${i * 30}ms` }}>
+                                  <div className="flex justify-between items-start mb-2">
+                                     <h5 className="font-medium text-sm truncate pr-2 group-hover:text-accent transition-colors">{ad.raw.page_name}</h5>
+                                     <ArcBadge score={ad.confidence_score} tier={ad.tier} size={28} />
+                                  </div>
+                                  <p className="text-xs text-subtle line-clamp-3 mb-2">{ad.raw.ad_creative_bodies?.[0]}</p>
+                                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-border/50">
+                                    <span className="text-[10px] text-subtle font-mono">{ad.raw.ad_delivery_start_time.split('T')[0]}</span>
+                                    {ad.is_exact_match && <span className="text-[10px] text-teal-400 font-medium">🎯 EXACT</span>}
+                                  </div>
+                               </div>
+                             ))}
+                             {colAds.length === 0 && !scoring.running && <div className="text-center text-subtle text-sm py-10">No {tier.toLowerCase()} matches</div>}
+                             {scoring.running && <div className="py-4 flex justify-center"><Lucide.Loader2 size={20} className="animate-spin text-subtle" /></div>}
+                          </div>
+                       </div>
+                     );
+                   })}
+                 </div>
+               )}
+             </div>
+           )}
+
+           {view !== 'table' && view !== 'kanban' && totalPages > 1 && (
+             <div className="flex justify-center items-center gap-4 mt-8 pt-6 border-t border-border">
+               <button onClick={() => { dispatch({ type: SET_PAGE, payload: page - 1 }); window.scrollTo({top: 0, behavior: 'smooth'}); }} disabled={page === 1} className="p-2 bg-raised rounded hover:bg-surface disabled:opacity-50 text-subtle hover:text-text"><Lucide.ArrowLeft size={18} /></button>
+               <span className="text-sm font-medium font-mono text-subtle">Page {page} of {totalPages}</span>
+               <button onClick={() => { dispatch({ type: SET_PAGE, payload: page + 1 }); window.scrollTo({top: 0, behavior: 'smooth'}); }} disabled={page === totalPages} className="p-2 bg-raised rounded hover:bg-surface disabled:opacity-50 text-subtle hover:text-text"><Lucide.ArrowRight size={18} /></button>
+             </div>
+           )}
+        </section>
+      );
+    }
+
+    // --- MAIN APP ---
+    function App() {
+      const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
+
+      useEffect(() => {
+        const handleKey = (e) => {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+          if (e.key === '1') dispatch({ type: SET_VIEW, payload: 'card' });
+          if (e.key === '2') dispatch({ type: SET_VIEW, payload: 'table' });
+          if (e.key === '3') dispatch({ type: SET_VIEW, payload: 'gallery' });
+          if (e.key === '4') dispatch({ type: SET_VIEW, payload: 'kanban' });
+          if (e.key === 'Escape') dispatch({ type: SET_FILTER, payload: { tier: 'ALL', adType: 'ALL', activeSince: 'ANY', language: 'ALL', sortBy: 'score_desc' }});
+          if (e.key.toLowerCase() === 'r') {
+             const selectedFlat = Object.values(state.analysis.selectedKeywords).flat();
+             if (selectedFlat.length > 0 && state.config.geminiValid && state.config.fbValid && !state.search.running && !state.scoring.running) {
+                 runSearch(dispatch, state.config.geminiKey, state.config.fbToken, selectedFlat, state.analysis.imageBase64, state.config.demoMode, state.analysis.result?.category);
+             }
+          }
+        };
+        window.addEventListener('keydown', handleKey);
+        return () => window.removeEventListener('keydown', handleKey);
+      }, [state.analysis, state.config, state.search.running, state.scoring.running]);
+
+      const isGated = !state.config.geminiValid || !state.config.fbValid;
+
+      return (
+        <div className="min-h-screen pb-12">
+          <OfflineBanner />
+          <ToastManager toasts={state.toasts} dispatch={dispatch} />
+          
+          <header className="bg-surface/80 backdrop-blur-md border-b border-border sticky top-0 z-40 h-14 flex items-center px-4 sm:px-6">
+             <div className="max-w-7xl mx-auto w-full flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                   <div className="bg-accent text-white p-1 rounded-md"><Lucide.ScanSearch size={18} /></div>
+                   <h1 className="font-bold tracking-tight text-lg">{COPY.APP_NAME}</h1>
+                </div>
+                <div className="hidden sm:block text-sm text-subtle font-medium">{COPY.APP_TAGLINE}</div>
+             </div>
+          </header>
+
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8 mt-8">
+            <ConfigPanel config={state.config} dispatch={dispatch} />
+            
+            <div className={`space-y-8 transition-opacity duration-300 ${isGated ? 'opacity-40 pointer-events-none grayscale-[0.5]' : ''}`} title={isGated ? COPY.CFG_GATE_TOOLTIP : ''}>
+               <Module2 state={state} dispatch={dispatch} />
+               <Module3 search={state.search} />
+               <Module4 scoring={state.scoring} />
+               <Module5 state={state} dispatch={dispatch} />
+            </div>
+          </main>
+
+          <footer className="max-w-7xl mx-auto px-4 sm:px-6 mt-16 pt-6 border-t border-border flex justify-between items-center text-xs text-subtle">
+             <p>{COPY.FOOTER_SHORTCUTS}</p>
+             <p className="font-mono">v1.0.0</p>
+          </footer>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
