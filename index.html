@@ -42,19 +42,48 @@
      .animate-slide-up { animation: slideUp 0.4s ease-out; }
      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
      @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-  </style>
+      @media print {
+        body.printing header,
+        body.printing .upload-zone,
+        body.printing .settings-panel,
+        body.printing .agent-pipeline,
+        body.printing .filters-bar,
+        body.printing .pagination,
+        body.printing .toast-manager,
+        body.printing button:not(.report-content),
+        body.printing .bg-raised.hover\:bg-border {
+          display: none !important;
+        }
+        body.printing {
+          background: white !important;
+          color: black !important;
+        }
+        body.printing .bg-surface, body.printing .bg-raised {
+          background: white !important;
+          border-color: #ddd !important;
+        }
+        body.printing .text-text, body.printing .text-subtle, body.printing .text-accent {
+          color: black !important;
+        }
+        @page { margin: 20mm; }
+        body.printing .print-page-break {
+          page-break-before: always;
+        }
+        body.printing .grid {
+          grid-template-columns: 1fr 1fr !important;
+        }
+      }
+    </style>
 </head>
 <body>
   <div id="root"></div>
   <script type="text/babel">
     const { useState, useEffect, useReducer, useCallback, useMemo, useRef } = React;
     const { ScanSearch, UploadCloud, FileImage, Settings2, Loader2, CheckCircle2, XCircle, Search, ChevronDown, ChevronUp, Image: ImageIcon, LayoutGrid, LayoutList, List, AlertTriangle } = LucideReact;
-
     const COPY = {
       APP_NAME: "AdScope",
       APP_TAGLINE: "AI-Powered Competitor Intelligence",
     };
-
     const INITIAL_STATE = {
       appStatus: 'idle', 
       serverStatus: 'checking',
@@ -87,7 +116,6 @@
       report: null,
       toasts: [],
     };
-
     function reducer(state, action) {
       switch (action.type) {
         case 'SET_SERVER_STATUS': return { ...state, serverStatus: action.payload };
@@ -116,6 +144,10 @@
           return { ...state, settings: { ...state.settings, ...action.payload } };
         case 'SET_VIEW':
           return { ...state, results: { ...state.results, view: action.payload } };
+        case 'SET_FILTER':
+          return { ...state, results: { ...state.results, filters: { ...state.results.filters, ...action.payload }, page: 1 }};
+        case 'SET_PAGE':
+          return { ...state, results: { ...state.results, page: action.payload }};
         case 'ADD_TOAST':
           return { ...state, toasts: [...state.toasts, action.payload] };
         case 'REMOVE_TOAST':
@@ -123,9 +155,7 @@
         default: return state;
       }
     }
-
     const delay = ms => new Promise(res => setTimeout(res, ms));
-
     async function callGeminiJSON(parts) {
       const response = await fetch('/api/gemini', {
         method: 'POST',
@@ -138,7 +168,6 @@
       }
       const data = await response.json();
       let text = data.text;
-      
       try {
         text = text.replace(/^```json\s*/m, "").replace(/```\s*$/m, "").trim();
         const jsonMatch = text.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
@@ -149,7 +178,6 @@
         throw new Error("AI returned invalid JSON");
       }
     }
-
     async function runVisionAgent(base64, mimeType) {
       const parts = [
         { inlineData: { mimeType, data: base64 } },
@@ -171,13 +199,11 @@
       ];
       return await callGeminiJSON(parts);
     }
-
     async function runKeywordAgent(visionResult) {
       const parts = [
         { text: `You are a Facebook Ads Library search strategist for MENA e-commerce.
 Product: ${visionResult.product_name}, Category: ${visionResult.category}, Usage: ${visionResult.usage}, Audience: ${visionResult.target_audience}
 Search intent: ${visionResult.search_intent}
-
 Generate intelligent multilingual search keywords. Do NOT simply translate.
 Generate buying intent phrases, problem-solving phrases, marketplace terms, marketing names.
 Return ONLY valid JSON:
@@ -190,46 +216,50 @@ Return ONLY valid JSON:
       ];
       return await callGeminiJSON(parts);
     }
-
     async function runSimilarityAgent(imageBase64, mimeType, ad, landingData, visionResult) {
       const parts = [
         { inlineData: { mimeType, data: imageBase64 } },
         { text: `You are a product similarity analyst. The source product image is attached.
-
 SOURCE: ${visionResult.product_name} | ${visionResult.category} | ${visionResult.visual_fingerprint}
-
 COMPETITOR AD:
 Advertiser: ${ad.page_name}
 Ad copy: ${ad.ad_creative_bodies ? ad.ad_creative_bodies[0] : null || 'N/A'}
 Headline: ${ad.ad_creative_link_titles ? ad.ad_creative_link_titles[0] : null || 'N/A'}
 Landing title: ${(landingData ? landingData.title : null) || 'N/A'}
 Landing description: ${(landingData ? landingData.description : null) || 'N/A'}
-Landing features: ${(landingData && landingData.features ? landingData.features.join : null)(', ') || 'N/A'}
-
-Score this competitor. Return ONLY valid JSON:
+Landing features: ${landingData?.features?.join(', ') || 'N/A'}
+Score this competitor on these dimensions:
+- visual_score: integer 0-25 (visual product similarity)
+- copy_score: integer 0-25 (ad copy relevance)
+- landing_score: integer 0-20 (landing page match)
+- intent_score: integer 0-15 (buyer intent match)
+- audience_score: integer 0-15 (target audience overlap)
+- confidence_score: integer 0-100 (must equal sum of above)
+- tier: string "HIGH" if >=70, "MEDIUM" if 40-69, "LOW" if <40
+- is_exact_match: boolean, true only if same product variant
+- match_reasons: array of specific strings explaining the match
+- explanation: string, 2-3 sentences referencing specific product details
+Return ONLY this JSON with no comments, no markdown:
 {
-  "visual_score": 0, // 0-25
-  "copy_score": 0, // 0-25
-  "landing_score": 0, // 0-20
-  "intent_score": 0, // 0-15
-  "audience_score": 0, // 0-15
-  "confidence_score": 0, // 0-100 sum
-  "tier": "HIGH"|"MEDIUM"|"LOW",
-  "is_exact_match": true|false,
-  "match_reasons": ["specific reasons — never generic"],
-  "explanation": "2-3 sentence explanation referencing specific product details"
-}
-Rules: confidence_score = sum of all scores. HIGH>=70, MEDIUM 40-69, LOW<40.` }
+  "visual_score": <integer>,
+  "copy_score": <integer>,
+  "landing_score": <integer>,
+  "intent_score": <integer>,
+  "audience_score": <integer>,
+  "confidence_score": <integer>,
+  "tier": "<HIGH|MEDIUM|LOW>",
+  "is_exact_match": <boolean>,
+  "match_reasons": ["<reason1>", "<reason2>"],
+  "explanation": "<explanation>"
+}` }
       ];
       return await callGeminiJSON(parts);
     }
-
     async function runReportAgent(visionResult, scoredAds) {
       const parts = [
         { text: `Generate a competitive intelligence report. Return ONLY valid JSON:
 Product: ${visionResult.product_name}
 Top Competitors: ${JSON.stringify(scoredAds.map(a => ({ name: a.raw.page_name, copy: a.raw.ad_creative_bodies ? a.raw.ad_creative_bodies[0] : null, score: a.confidence_score })))}
-
 {
   "market_saturation": "LOW"|"MEDIUM"|"HIGH",
   "total_competitors": ${scoredAds.length},
@@ -247,13 +277,11 @@ Top Competitors: ${JSON.stringify(scoredAds.map(a => ({ name: a.raw.page_name, c
       ];
       return await callGeminiJSON(parts);
     }
-
     async function generateDemoAds(visionResult, selectedKeywords) {
       const parts = [
         { text: `Simulate 15 realistic Facebook Ads Library results. 
 Product: ${visionResult.product_name}, Category: ${visionResult.category}
 Keywords searched: ${JSON.stringify(selectedKeywords)}
-
 Return ONLY a JSON array. Each object:
 {
   "id": "unique string",
@@ -274,7 +302,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
       ];
       return await callGeminiJSON(parts);
     }
-
     async function startResearch(keywords, sessionId, settings) {
       const res = await fetch('/api/research/start', {
         method: 'POST',
@@ -284,7 +311,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
       if (!res.ok) throw new Error('Server unreachable');
       return res.json();
     }
-
     async function streamResearchProgress(sessionId, dispatch) {
       return new Promise((resolve, reject) => {
         const es = new EventSource(`/api/research/stream/${sessionId}`);
@@ -299,7 +325,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         es.onerror = () => { es.close(); reject(new Error('Stream disconnected')); };
       });
     }
-
     async function extractLandingPage(url) {
       try {
         const res = await fetch('/api/extract', {
@@ -308,26 +333,21 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         return res.json();
       } catch (e) { return null; }
     }
-
     async function runFullPipeline(dispatch, state) {
       dispatch({ type: 'SET_APP_STATUS', payload: 'analyzing' });
-      
       try {
         // 1. Vision
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'vision', status: 'running' });
         const visionResult = await runVisionAgent(state.image.base64, state.image.mimeType);
         dispatch({ type: 'SET_AGENT_RESULT', agent: 'vision', result: visionResult });
-
         // 2. Keyword
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'keyword', status: 'running' });
         const keywords = await runKeywordAgent(visionResult);
         dispatch({ type: 'SET_KEYWORDS', payload: keywords });
-
         // 3. Browser
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'browser', status: 'running' });
         const allKeywords = Object.values(keywords).flat();
         let rawAds = [];
-
         if (state.demoMode || state.serverStatus === 'offline') {
           dispatch({ type: 'SET_DEMO_MODE', payload: true });
           rawAds = await generateDemoAds(visionResult, allKeywords);
@@ -336,9 +356,7 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
           await startResearch(allKeywords, sessionId, state.settings);
           rawAds = await streamResearchProgress(sessionId, dispatch);
         }
-
         dispatch({ type: 'SET_RAW_ADS', payload: rawAds });
-
         // 4. Similarity
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'similarity', status: 'running' });
         const scored = [];
@@ -361,26 +379,21 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
           dispatch({ type: 'APPEND_SCORED_ADS', payload: results });
           await delay(500);
         }
-
         // 5. Ranking
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'ranking', status: 'running' });
         const ranked = [...scored].sort((a, b) => b.confidence_score - a.confidence_score);
         dispatch({ type: 'SET_SCORED_ADS', payload: ranked });
-
         // 6. Report
         dispatch({ type: 'SET_AGENT_STATUS', agent: 'report', status: 'running' });
         const report = await runReportAgent(visionResult, ranked.slice(0, 10));
         dispatch({ type: 'SET_REPORT', payload: report });
-        
         dispatch({ type: 'SET_APP_STATUS', payload: 'complete' });
-
       } catch (err) {
         console.error(err);
         dispatch({ type: 'ADD_TOAST', payload: { id: Date.now(), type: 'error', message: err.message } });
         dispatch({ type: 'SET_APP_STATUS', payload: 'idle' });
       }
     }
-
     function ArcBadge({ score, tier, size = 64 }) {
       const radius = (size / 2) - 8;
       const circumference = 2 * Math.PI * radius;
@@ -401,7 +414,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </svg>
       );
     }
-
     function ToastManager({ toasts, dispatch }) {
       return (
         <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2">
@@ -414,7 +426,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </div>
       );
     }
-
     function Header({ state }) {
       return (
         <header className="bg-surface/80 backdrop-blur-md border-b border-border sticky top-0 z-40 h-14 flex items-center px-4 sm:px-6">
@@ -432,7 +443,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </header>
       );
     }
-
     function UploadZone({ onImageSelect }) {
       const handleDrop = (e) => {
         e.preventDefault();
@@ -455,7 +465,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         };
         reader.readAsDataURL(file);
       };
-
       return (
         <label 
           onDragOver={e => e.preventDefault()} 
@@ -469,7 +478,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </label>
       );
     }
-
     function ResearchSettings({ settings, dispatch, demoMode, serverStatus }) {
       const [collapsed, setCollapsed] = useState(true);
       return (
@@ -495,7 +503,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </div>
       );
     }
-
     function AgentPipeline({ agents }) {
       const agentList = [
         { id: 'vision', label: 'Vision Agent', desc: 'Analyzing product image...' },
@@ -505,7 +512,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         { id: 'ranking', label: 'Ranking Agent', desc: 'Sorting by confidence score...' },
         { id: 'report', label: 'Report Agent', desc: 'Generating intelligence report...' }
       ];
-
       return (
         <div className="bg-surface border border-border rounded-xl p-6 my-8 animate-fade-in">
           <h2 className="font-bold text-lg mb-6">Research Pipeline</h2>
@@ -527,14 +533,12 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </div>
       );
     }
-
     function ReportPanel({ report }) {
       if (!report) return null;
       return (
         <div className="bg-surface border border-border rounded-xl p-6 mb-8 relative overflow-hidden animate-slide-up">
           <div className="absolute top-0 left-0 w-1 bg-accent h-full"></div>
           <h3 className="text-xl font-bold flex items-center gap-2 mb-6"><span className="text-xl">📊</span> Market Intelligence Report</h3>
-          
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div>
               <h4 className="text-sm font-semibold text-subtle uppercase tracking-wider mb-2">Market Saturation</h4>
@@ -546,7 +550,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
               <h4 className="text-sm font-semibold text-subtle uppercase tracking-wider mb-2">Competition Summary</h4>
               <p className="text-sm leading-relaxed mb-6">{report.competition_summary}</p>
             </div>
-            
             <div>
               <h4 className="text-sm font-semibold text-subtle uppercase tracking-wider mb-2">Top Marketing Angles</h4>
               <div className="flex flex-wrap gap-2 mb-6">
@@ -558,7 +561,6 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
               <p className="text-sm text-accent leading-relaxed bg-accent/10 p-3 rounded mb-6 border border-accent/20">{report.market_gap}</p>
             </div>
           </div>
-
           <div className="border-t border-border pt-5 mt-2">
              <h4 className="text-sm font-semibold text-subtle uppercase tracking-wider mb-2">Recommendation</h4>
              <p className="text-sm leading-relaxed font-medium">{report.recommendation}</p>
@@ -566,25 +568,77 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
         </div>
       );
     }
-
-    function ResultsGrid({ scoredAds, view }) {
-      if (!scoredAds || scoredAds.length === 0) return null;
-      
-      const high = scoredAds.filter(a => a.tier === 'HIGH').length;
-      const medium = scoredAds.filter(a => a.tier === 'MEDIUM').length;
-      const exact = scoredAds.filter(a => a.is_exact_match).length;
-
+    function FiltersBar({ filters, dispatch }) {
       return (
-        <div className="mb-12">
-          <div className="flex items-center justify-between mb-6">
-            <div className="text-sm font-medium">
-              Found {scoredAds.length} ads · <span className="text-teal">{high} HIGH</span> · <span className="text-amber">{medium} MEDIUM</span> · <span className="text-accent">{exact} Exact Matches</span>
+        <div className="filters-bar flex flex-wrap items-center gap-4 mb-6 p-4 bg-surface border border-border rounded-xl">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-subtle uppercase tracking-wider">Sort</span>
+            <div className="flex bg-raised rounded-lg p-1">
+              <button onClick={() => dispatch({type: 'SET_FILTER', payload: {sortBy: 'score_desc'}})} className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${filters.sortBy === 'score_desc' ? 'bg-accent text-white' : 'text-subtle hover:text-text'}`}>Confidence ↓</button>
+              <button onClick={() => dispatch({type: 'SET_FILTER', payload: {sortBy: 'score_asc'}})} className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${filters.sortBy === 'score_asc' ? 'bg-accent text-white' : 'text-subtle hover:text-text'}`}>Confidence ↑</button>
+              <button onClick={() => dispatch({type: 'SET_FILTER', payload: {sortBy: 'date_desc'}})} className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${filters.sortBy === 'date_desc' ? 'bg-accent text-white' : 'text-subtle hover:text-text'}`}>Date ↓</button>
             </div>
           </div>
-          
+          <div className="w-px h-6 bg-border mx-2"></div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-subtle uppercase tracking-wider">Tier</span>
+            <div className="flex bg-raised rounded-lg p-1">
+              {['ALL', 'HIGH', 'MEDIUM', 'LOW'].map(t => (
+                <button key={t} onClick={() => dispatch({type: 'SET_FILTER', payload: {tier: t}})} className={`px-3 py-1 text-xs font-medium rounded-md transition-colors ${filters.tier === t ? 'bg-accent text-white' : 'text-subtle hover:text-text'}`}>{t}</button>
+              ))}
+            </div>
+          </div>
+          <div className="ml-auto">
+            <button onClick={() => dispatch({type: 'SET_FILTER', payload: {tier: 'ALL', sortBy: 'score_desc'}})} className="text-xs text-subtle hover:text-text flex items-center gap-1"><XCircle size={14}/> Reset</button>
+          </div>
+        </div>
+      );
+    }
+    function ResultsGrid({ scoredAds, view, filters, page, dispatch }) {
+      const [expandedReasons, setExpandedReasons] = useState({});
+      const toggleReasons = (i) => setExpandedReasons(prev => ({...prev, [i]: !prev[i]}));
+      if (!scoredAds || scoredAds.length === 0) {
+        return (
+          <div className="py-24 flex flex-col items-center justify-center text-center border border-dashed border-border rounded-xl">
+            <Search size={48} className="text-subtle mb-4" />
+            <h3 className="text-xl font-bold mb-2">No competitors found</h3>
+            <p className="text-subtle mb-6 max-w-md">Try enabling Demo Mode or broadening your search keywords.</p>
+            <button onClick={() => {
+              dispatch({ type: 'SET_DEMO_MODE', payload: true });
+              dispatch({ type: 'SET_APP_STATUS', payload: 'idle' });
+              dispatch({ type: 'SET_IMAGE', payload: { file: null, base64: '', preview: '' }});
+            }} className="bg-accent hover:bg-accent/90 text-white font-medium py-2 px-6 rounded-lg transition-colors">
+              Try Demo Mode
+            </button>
+          </div>
+        );
+      }
+      const filtered = useMemo(() => {
+        let ads = [...scoredAds];
+        if (filters.tier !== 'ALL') ads = ads.filter(a => a.tier === filters.tier);
+        if (filters.sortBy === 'score_desc') ads.sort((a,b) => b.confidence_score - a.confidence_score);
+        if (filters.sortBy === 'score_asc') ads.sort((a,b) => a.confidence_score - b.confidence_score);
+        if (filters.sortBy === 'date_desc') ads.sort((a,b) => new Date(b.raw?.ad_delivery_start_time||0).getTime() - new Date(a.raw?.ad_delivery_start_time||0).getTime());
+        return ads;
+      }, [scoredAds, filters]);
+      const high = filtered.filter(a => a.tier === 'HIGH').length;
+      const medium = filtered.filter(a => a.tier === 'MEDIUM').length;
+      const low = filtered.filter(a => a.tier === 'LOW').length;
+      const exact = filtered.filter(a => a.is_exact_match).length;
+      const RESULTS_PER_PAGE = 24;
+      const totalPages = Math.ceil(filtered.length / RESULTS_PER_PAGE);
+      const paginatedAds = filtered.slice((page - 1) * RESULTS_PER_PAGE, page * RESULTS_PER_PAGE);
+      return (
+        <div className="mb-12 print-page-break" id="results-grid">
+          <FiltersBar filters={filters} dispatch={dispatch} />
+          <div className="flex items-center justify-between mb-6">
+            <div className="text-sm font-medium text-subtle">
+              Found {filtered.length} ads · <span className="font-mono text-teal">{high} HIGH</span> · <span className="font-mono text-amber">{medium} MEDIUM</span> · <span className="font-mono text-muted">{low} LOW</span> · <span className="font-mono text-accent">{exact} Exact Matches</span> · Sorted by: {filters.sortBy === 'score_desc' ? 'Confidence ↓' : filters.sortBy === 'score_asc' ? 'Confidence ↑' : 'Date ↓'}
+            </div>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {scoredAds.slice(0, 24).map((ad, i) => (
-              <div key={i} className="bg-surface border border-border rounded-xl overflow-hidden hover:border-accent/50 transition-colors flex flex-col relative" style={{animationDelay: `${i*40}ms`}}>
+            {paginatedAds.map((ad, i) => (
+              <div key={i} className="animate-fade-in bg-surface border border-border rounded-xl overflow-hidden hover:border-accent/50 transition-colors flex flex-col relative" style={{animationDelay: `${i*40}ms`}}>
                 <div className="absolute top-3 right-3 z-10 bg-bg/80 backdrop-blur rounded-full">
                   <ArcBadge score={ad.confidence_score} tier={ad.tier} size={48} />
                 </div>
@@ -595,9 +649,25 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
                 <div className="p-4 flex-1 flex flex-col">
                    <h4 className="font-semibold text-sm mb-1 truncate">{ad.raw.page_name}</h4>
                    <p className="text-xs text-subtle mb-3 line-clamp-3 leading-relaxed">{ad.raw.ad_creative_bodies ? ad.raw.ad_creative_bodies[0] : null}</p>
-                   
                    <div className="mt-auto space-y-3">
                      <p className="text-[11px] text-text/80 italic border-l-2 border-accent/50 pl-2">{ad.explanation}</p>
+                     <button onClick={() => toggleReasons(i)} className="text-[11px] text-subtle hover:text-text font-medium flex items-center gap-1">
+                       {expandedReasons[i] ? 'Hide reasons ▴' : 'Show reasons ▾'}
+                     </button>
+                     {expandedReasons[i] && (
+                       <ul className="text-[11px] text-subtle space-y-1 mt-1 pl-2">
+                         {ad.match_reasons?.map((reason, rIdx) => (
+                           <li key={rIdx} className="flex items-start gap-1"><span className="text-teal mt-0.5">•</span> <span>{reason}</span></li>
+                         ))}
+                       </ul>
+                     )}
+                     <div className="flex h-1.5 rounded-full overflow-hidden w-full bg-raised">
+                       <div style={{width: `${(ad.visual_score / 100) * 100}%`}} className="bg-[#6C63FF]" title="Visual Score"></div>
+                       <div style={{width: `${(ad.copy_score / 100) * 100}%`}} className="bg-[#00D4AA]" title="Copy Score"></div>
+                       <div style={{width: `${(ad.landing_score / 100) * 100}%`}} className="bg-[#F59E0B]" title="Landing Score"></div>
+                       <div style={{width: `${(ad.intent_score / 100) * 100}%`}} className="bg-[#3B82F6]" title="Intent Score"></div>
+                       <div style={{width: `${(ad.audience_score / 100) * 100}%`}} className="bg-[#6B7280]" title="Audience Score"></div>
+                     </div>
                      <div className="flex gap-2">
                        <a href={`https://facebook.com/ads/library/?id=${ad.raw.id}`} target="_blank" className="flex-1 bg-raised hover:bg-border text-center py-1.5 rounded text-xs font-medium transition-colors">View Ad ↗</a>
                        {ad.raw.landing_page_url && <a href={ad.raw.landing_page_url} target="_blank" className="flex-1 bg-raised hover:bg-border text-center py-1.5 rounded text-xs font-medium transition-colors">Landing ↗</a>}
@@ -607,13 +677,24 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
               </div>
             ))}
           </div>
+          {totalPages > 1 && (
+            <div className="pagination flex flex-col items-center mt-10">
+              <div className="flex items-center gap-2">
+                <button onClick={() => { dispatch({type: 'SET_PAGE', payload: Math.max(1, page - 1)}); window.scrollTo({top: document.getElementById('results-grid').offsetTop - 20, behavior: 'smooth'}); }} disabled={page === 1} className="p-2 rounded-lg bg-surface border border-border disabled:opacity-50 hover:bg-raised transition-colors">
+                  <ChevronUp className="rotate-[-90deg]" size={16} />
+                </button>
+                <span className="text-sm font-medium px-4">Page {page} of {totalPages}</span>
+                <button onClick={() => { dispatch({type: 'SET_PAGE', payload: Math.min(totalPages, page + 1)}); window.scrollTo({top: document.getElementById('results-grid').offsetTop - 20, behavior: 'smooth'}); }} disabled={page === totalPages} className="p-2 rounded-lg bg-surface border border-border disabled:opacity-50 hover:bg-raised transition-colors">
+                  <ChevronDown className="rotate-[-90deg]" size={16} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       );
     }
-
     function App() {
       const [state, dispatch] = useReducer(reducer, INITIAL_STATE);
-
       useEffect(() => {
         fetch('/api/health')
           .then(res => res.ok ? res.json() : Promise.reject())
@@ -623,29 +704,23 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
             dispatch({ type: 'SET_DEMO_MODE', payload: true });
           });
       }, []);
-
       const handleImageSelect = (imgData) => {
         dispatch({ type: 'SET_IMAGE', payload: imgData });
       };
-
       const handleStart = () => {
         if (!state.image.base64) return;
         runFullPipeline(dispatch, state);
       };
-
       return (
         <div className="min-h-screen flex flex-col">
           <Header state={state} />
-          
           <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-8">
-            
             {state.appStatus === 'idle' && (
               <div className="max-w-2xl mx-auto mt-12">
                 <div className="text-center mb-8">
                   <h2 className="text-3xl font-bold tracking-tight mb-3">Discover winning products faster</h2>
                   <p className="text-subtle text-lg">Upload an image. Our AI agents will generate search strategies, automate the FB Ads Library, and extract competitive intelligence instantly.</p>
                 </div>
-                
                 {state.image.preview ? (
                   <div className="bg-surface border border-border rounded-xl p-4 flex gap-6 items-center">
                     <img src={state.image.preview} className="w-32 h-32 object-cover rounded-lg border border-border" />
@@ -661,17 +736,14 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
                 ) : (
                   <UploadZone onImageSelect={handleImageSelect} />
                 )}
-
                 <ResearchSettings settings={state.settings} dispatch={dispatch} demoMode={state.demoMode} serverStatus={state.serverStatus} />
               </div>
             )}
-
             {state.appStatus !== 'idle' && state.appStatus !== 'complete' && (
               <div className="max-w-2xl mx-auto">
                 <AgentPipeline agents={state.agents} />
               </div>
             )}
-
             {state.appStatus === 'complete' && (
               <div className="animate-fade-in">
                 <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
@@ -682,24 +754,36 @@ Mix MENA brands with international sellers. Vary ad copy language. Make it reali
                        <div className="text-xs text-subtle">{(state.agents.vision.result ? state.agents.vision.result.category : null)}</div>
                      </div>
                   </div>
-                  <button onClick={() => {
-                     dispatch({ type: 'SET_APP_STATUS', payload: 'idle' });
-                     dispatch({ type: 'SET_IMAGE', payload: { file: null, base64: '', preview: '' }});
-                  }} className="text-sm bg-raised hover:bg-border px-4 py-2 rounded font-medium transition-colors">Start New Research</button>
+                  <div className="flex items-center gap-3">
+                    <button onClick={() => {
+                      const date = new Date().toLocaleDateString();
+                      const product = state.agents.vision.result ? state.agents.vision.result.product_name : 'Report';
+                      const originalTitle = document.title;
+                      document.title = `AdScope Report — ${product} — ${date}`;
+                      document.body.classList.add('printing');
+                      window.print();
+                      setTimeout(() => {
+                        document.body.classList.remove('printing');
+                        document.title = originalTitle;
+                      }, 100);
+                    }} className="report-content text-sm bg-accent hover:bg-accent/90 text-white px-4 py-2 rounded font-medium transition-colors flex items-center gap-2">
+                      Download PDF Report
+                    </button>
+                    <button onClick={() => {
+                       dispatch({ type: 'SET_APP_STATUS', payload: 'idle' });
+                       dispatch({ type: 'SET_IMAGE', payload: { file: null, base64: '', preview: '' }});
+                    }} className="text-sm bg-raised hover:bg-border px-4 py-2 rounded font-medium transition-colors">Start New Research</button>
+                  </div>
                 </div>
-
                 <ReportPanel report={state.report} />
-                <ResultsGrid scoredAds={state.scoredAds} view={state.results.view} />
+                <ResultsGrid scoredAds={state.scoredAds} view={state.results.view} filters={state.results.filters} page={state.results.page} dispatch={dispatch} />
               </div>
             )}
-
           </main>
-          
           <ToastManager toasts={state.toasts} dispatch={dispatch} />
         </div>
       );
     }
-
     const root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(<App />);
   </script>
