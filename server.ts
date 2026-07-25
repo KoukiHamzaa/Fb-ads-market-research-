@@ -30,13 +30,13 @@ app.post('/api/gemini', async (req, res) => {
     const { parts } = req.body;
     const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash',
       contents: [{ role: 'user', parts }]
     });
     res.json({ text: response.text });
   } catch (error: any) {
     console.error("Gemini API Error:", error);
-    res.status(500).json({ error: error.message });
+    res.status(500).json({ error: error.message || error.toString() });
   }
 });
 app.get('/api/health', (req, res) => {
@@ -71,7 +71,14 @@ app.get('/api/research/stream/:sessionId', (req, res) => {
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders();
   session.clients.push(res);
+  
+  // Keep-alive interval
+  const keepAlive = setInterval(() => {
+    res.write(': keepalive\n\n');
+  }, 15000);
+  
   req.on('close', () => {
+    clearInterval(keepAlive);
     session.clients = session.clients.filter(c => c !== res);
   });
 });
